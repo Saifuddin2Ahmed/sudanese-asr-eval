@@ -1,8 +1,9 @@
 """Recompute every number in the paper from the released per-clip counts (CPU, about a minute).
 
-    python scripts/reproduce_paper.py [--per_clip results/per_clip] [--check]
+    python scripts/reproduce_paper.py [--per_clip results/per_clip] [--check]   # paper v2 (current)
+    python scripts/reproduce_paper.py --v1 --check                             # paper v1, as submitted
 
-Prints and writes results/paper_numbers.json:
+Prints and writes results/paper_numbers_v2.json (or results/paper_numbers.json with --v1):
   main      WER/CER per system and test set, raw / basic / norm, with 95 % bootstrap CIs
             (Table 1 of the paper; Tables 1a and 1b of the results notes)
   gain      raw - norm WER, the normalisation effect discussed in Section 4
@@ -14,6 +15,12 @@ Prints and writes results/paper_numbers.json:
 
 With --check it also compares the main table with the metrics JSONs written on
 Kaggle (results/metrics/) and exits with status 1 on any difference.
+
+v1 vs v2: in v1 the loader averaged the channels of 58 anti-phase stereo SDN-test clips,
+cancelling their speech (see CHANGELOG.md). v2 re-decodes those 58 clips with the fixed
+downmix and keeps the other 311 hypotheses. The v1 SDN-test counts are archived in
+results/v1/per_clip/ and --v1 overlays them. The Kaggle metrics JSONs are v1 outputs, so
+without --v1 the check covers OOOK-Eval and the SDN-test rows that v2 did not change.
 Bootstrap: 1,000 resamples, seed 42, exactly as in the original runs.
 """
 from __future__ import annotations
@@ -56,11 +63,14 @@ METRICS_SRC = {
 }
 
 
-def load(per_clip):
+def load(per_clip, overlay=None):
+    """overlay: a directory whose per-clip files replace those in per_clip (used for --v1)."""
     data = {}
     for s in SETS:
         for name in ORDER:
             p = os.path.join(per_clip, f"{name}__{s}.tsv")
+            if overlay and os.path.exists(os.path.join(overlay, f"{name}__{s}.tsv")):
+                p = os.path.join(overlay, f"{name}__{s}.tsv")
             if os.path.exists(p):
                 with open(p, encoding="utf-8") as f:
                     data[(name, s)] = list(csv.DictReader(f, delimiter="\t"))
@@ -97,10 +107,15 @@ def main():
     ap.add_argument("--per_clip", default=os.path.join(ROOT, "results", "per_clip"))
     ap.add_argument("--metrics", default=os.path.join(ROOT, "results", "metrics"))
     ap.add_argument("--split", default=os.path.join(ROOT, "splits", "sdn_split_v1.tsv"))
-    ap.add_argument("--out", default=os.path.join(ROOT, "results", "paper_numbers.json"))
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--v1", action="store_true", help="reproduce paper v1 (archived SDN-test counts in results/v1/per_clip)")
+    ap.add_argument("--v1_dir", default=os.path.join(ROOT, "results", "v1", "per_clip"))
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
-    data = load(a.per_clip)
+    if a.out is None:
+        a.out = os.path.join(ROOT, "results", "paper_numbers.json" if a.v1 else "paper_numbers_v2.json")
+    data = load(a.per_clip, a.v1_dir if a.v1 else None)
+    print("paper version:", "v1 (as submitted)" if a.v1 else "v2 (anti-phase stereo fix)")
     if not data:
         sys.exit(f"no per-clip files in {a.per_clip}")
     out = defaultdict(dict)
@@ -192,9 +207,12 @@ def main():
     print("\nwrote", a.out)
 
     if a.check:
-        bad = 0
+        bad = skipped = 0
         for key, m in out["main"].items():
             n, s = key.split("|")
+            if not a.v1 and os.path.exists(os.path.join(a.v1_dir, f"{n}__{s}.tsv")):
+                skipped += 1  # changed in v2; the Kaggle JSONs hold the v1 values
+                continue
             fn, run = METRICS_SRC[n]
             p = os.path.join(a.metrics, fn)
             ref = json.load(open(p, encoding="utf-8"))
@@ -203,7 +221,8 @@ def main():
                 if k in ref and ref[k] != v:
                     bad += 1
                     print(f"MISMATCH {key} {k}: recomputed {v} vs Kaggle {ref[k]}")
-        print("check:", "OK, every main-table number matches the Kaggle metrics JSONs" if not bad else f"{bad} mismatches")
+        print("check:", "OK, every main-table number matches the Kaggle metrics JSONs" if not bad else f"{bad} mismatches",
+              f"({skipped} SDN-test rows changed in v2 were not compared; run --v1 --check for them)" if skipped else "")
         sys.exit(1 if bad else 0)
 
 

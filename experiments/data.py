@@ -33,10 +33,46 @@ OOOK_REV = "e256ab538b6efb2e0e9e452b962d44b198662619"
 OOOK_FILE = "data/train-00000-of-00001.parquet"
 
 
-def _to16k(wav: np.ndarray, sr: int) -> np.ndarray:
-    if wav.ndim > 1:
-        wav = wav.mean(axis=1)
-    wav = wav.astype(np.float32)
+# How multi-channel clips are reduced to mono.
+#   "auto" (default since v1.1.0 of this repo / v2 of the paper): channel mean, EXCEPT for
+#          two-channel clips whose channels are in anti-phase (one is the sign-inverted copy of
+#          the other), which are reduced with (L - R) / 2. 230 SDN clips are stored like this
+#          (58 test, 115 dev, 57 train; channel correlation -0.81 to -0.996), and a plain mean
+#          cancels their speech almost completely.
+#   "mean" the v1 behaviour (plain channel mean), kept ONLY to reproduce the numbers of v1 of
+#          the paper (arXiv v1, Zenodo 10.5281/zenodo.24355118). Do not use it for new results.
+# Set with the runners' --stereo flag or the SUDANESE_ASR_STEREO environment variable.
+STEREO_MODE = os.environ.get("SUDANESE_ASR_STEREO", "auto")
+ANTIPHASE_CORR = -0.5  # SDN stereo clips are bimodal: corr <= -0.81 (anti-phase) or >= 0.5
+
+
+def is_antiphase(wav: np.ndarray, threshold: float = ANTIPHASE_CORR) -> bool:
+    """True for a 2-channel clip whose channels are strongly negatively correlated
+    (Pearson r < threshold) and whose mid (L+R) energy is below its side (L-R) energy."""
+    if wav.ndim != 2 or wav.shape[1] != 2 or wav.shape[0] < 2:
+        return False
+    L, R = wav[:, 0].astype(np.float64), wav[:, 1].astype(np.float64)
+    if L.std() == 0 or R.std() == 0:
+        return False
+    corr = float(np.corrcoef(L, R)[0, 1])
+    mid, side = np.mean((L + R) ** 2), np.mean((L - R) ** 2)
+    return corr < threshold and mid < side
+
+
+def downmix(wav: np.ndarray, mode: str | None = None) -> np.ndarray:
+    """(n,) or (n, channels) -> (n,) float32 mono. See STEREO_MODE for the modes."""
+    mode = mode or STEREO_MODE
+    if mode not in ("auto", "mean"):
+        raise ValueError(f"unknown stereo mode {mode!r} (use 'auto' or 'mean')")
+    if wav.ndim == 1:
+        return wav.astype(np.float32)
+    if mode == "auto" and is_antiphase(wav):
+        return ((wav[:, 0] - wav[:, 1]) / 2).astype(np.float32)
+    return wav.mean(axis=1).astype(np.float32)
+
+
+def _to16k(wav: np.ndarray, sr: int, stereo: str | None = None) -> np.ndarray:
+    wav = downmix(wav, stereo)
     if sr != SR:
         import librosa
         wav = librosa.resample(wav, orig_sr=sr, target_sr=SR, res_type="soxr_hq")

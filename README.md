@@ -2,9 +2,11 @@
 
 Code, split and scores for the paper **"What Is in a WER? Reproducible Evaluation of Whisper for Sudanese Arabic"** (Saifuddin Ahmed, 2026).
 
-- **Paper:** [doi:10.5281/zenodo.24355118](https://doi.org/10.5281/zenodo.24355118)
-- **Archive:** [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24354752.svg)](https://doi.org/10.5281/zenodo.24354752)
+- **Paper:** [arXiv:2611.35185](https://arxiv.org/abs/2611.35185) (v2 corrects the SDN-test numbers; see the correction note below)
+- **Archive:** [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24354751.svg)](https://doi.org/10.5281/zenodo.24354751) (all versions)
 - **Repository:** https://github.com/Saifuddin2Ahmed/sudanese-asr-eval
+
+> **Correction (paper v2, November 2026).** In v1, the loader averaged the two channels of every stereo clip. 230 clips of the SDN corpus (58 test, 115 dev, 57 train) store the speech in anti-phase, one channel being the sign-inverted copy of the other, so the average cancelled their speech. All SDN-test numbers of v1 were inflated. The loader now detects anti-phase stereo and uses (L − R) / 2, and v2 re-decodes the 58 affected test clips. OOOK-Eval numbers are unchanged. The fine-tuned models were not retrained, so their training data still contained the 57 affected train clips and their dev selection the 115 affected dev clips. See [`CHANGELOG.md`](CHANGELOG.md) and [`results/v1_vs_v2_sdn_test.md`](results/v1_vs_v2_sdn_test.md).
 
 The repository contains:
 
@@ -15,7 +17,7 @@ The repository contains:
 | `experiments/` | Data loading, Whisper decoding, the zero-shot runner, the full fine-tuning and LoRA runner, and the exact configs used. |
 | `notebooks/kaggle/` | The three Kaggle GPU notebooks, generated from the code above. The Kaggle username is a placeholder and they contain no credentials. |
 | `scripts/` | Utility scripts:<br>• `reproduce_paper.py`: recomputes every number in the paper;<br>• `export_per_clip.py`: hypotheses to per-clip counts;<br>• `check_mirror_alignment.py`: the mirror check;<br>• `make_splits.py`: rebuilds the split;<br>• `build_notebooks.py`: generates the notebooks;<br>• `cpu_smoke_test.py`: an end-to-end check on CPU. |
-| `results/` | Released scores:<br>• `metrics/`: the metrics JSONs written on Kaggle;<br>• `per_clip/`: text-free per-clip error counts for every system and both test sets;<br>• `hyps_sdn_test/`: SDN-test hypotheses;<br>• `train_logs/`: dev curves;<br>• `paper_numbers.json`: the output of `reproduce_paper.py`. |
+| `results/` | Released scores:<br>• `metrics/`: the metrics JSONs written on Kaggle;<br>• `per_clip/`: text-free per-clip error counts for every system and both test sets;<br>• `hyps_sdn_test/`: SDN-test hypotheses;<br>• `train_logs/`: dev curves;<br>• `paper_numbers_v2.json`: the output of `reproduce_paper.py` (paper v2);<br>• `paper_numbers.json`: the output of `reproduce_paper.py --v1` (paper v1, as submitted);<br>• `v1/`: the v1 SDN-test hypotheses and counts that v2 replaced;<br>• `v2_redecode/`: the re-decoded anti-phase clips, controls and run info;<br>• `v1_vs_v2_sdn_test.md`: every changed SDN-test number. |
 | `tests/` | Unit tests (`python -m unittest discover -s tests`). |
 
 ## Install
@@ -70,10 +72,11 @@ sudanese-asr-eval compare results/hyps_sdn_test/lora_turbo.jsonl results/hyps_sd
 
 ```bash
 python -m unittest discover -s tests
-python scripts/reproduce_paper.py --check
+python scripts/reproduce_paper.py --check          # paper v2
+python scripts/reproduce_paper.py --v1 --check     # paper v1, as submitted
 ```
 
-`reproduce_paper.py` reads `results/per_clip/` and prints each section of the paper. It also writes them to `results/paper_numbers.json`.
+`reproduce_paper.py` reads `results/per_clip/` and prints each section of the paper. It also writes them to `results/paper_numbers_v2.json` (or `results/paper_numbers.json` with `--v1`, which overlays the archived v1 SDN-test counts in `results/v1/per_clip/`).
 
 | Output section | Paper |
 |---|---|
@@ -85,7 +88,15 @@ python scripts/reproduce_paper.py --check
 | `loops` | Exploratory loop-collapse scores, §4 (post hoc, not a result) |
 | `speakers` | Per-speaker WER on the SDN test set, Limitations |
 
-With `--check`, the script compares every main-table value (point estimates and CIs, all three views, WER and CER) with the metrics JSONs written on Kaggle. It exits with an error on any difference.
+With `--check`, the script compares every main-table value (point estimates and CIs, all three views, WER and CER) with the metrics JSONs written on Kaggle. It exits with an error on any difference. The Kaggle JSONs are v1 outputs, so without `--v1` the SDN-test rows changed in v2 are skipped.
+
+### Stereo downmix (the v2 fix)
+
+`experiments/data.py` reduces stereo to mono with `downmix()`:
+- `auto` (default): channel mean, except for two-channel clips whose channels are in anti-phase (Pearson r < −0.5 and mid energy below side energy), which use (L − R) / 2. In SDN v1.1 the stereo clips are cleanly bimodal: r ≤ −0.81 for the 230 anti-phase clips and r ≥ 0.5 for all others.
+- `mean`: the v1 behaviour, kept only to reproduce v1. Select it with `--stereo mean` on the runners or `SUDANESE_ASR_STEREO=mean`.
+
+To redo the v2 correction: `python scripts/redecode_antiphase.py --system <system> --zip <Zenodo zip> [--ckpt <dir>] --control 16` for each system, then `python scripts/splice_v2.py` and `python scripts/reproduce_paper.py`. The `--control` clips are unaffected clips decoded again to measure drift from the original run.
 
 The SDN-test hypotheses are included, so these numbers can also be re-scored from text:
 
@@ -201,8 +212,10 @@ If you use the split, normaliser or scores, please cite the paper and the corpus
   author = {Saifuddin Ahmed},
   title  = {What Is in a {WER}? Reproducible Evaluation of {W}hisper for {S}udanese {A}rabic},
   year   = {2026},
-  note   = {Preprint; arXiv identifier to be added},
-  url    = {https://github.com/Saifuddin2Ahmed/sudanese-asr-eval}
+  eprint        = {2611.35185},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CL},
+  url           = {https://arxiv.org/abs/2611.35185}
 }
 
 @dataset{mansour_2022_sdn,

@@ -1,0 +1,21 @@
+{
+ "system": "zs_medium",
+ "ckpt": null,
+ "env": {
+  "python": "3.12.10",
+  "torch": "2.6.0+cpu",
+  "transformers": "4.56.2",
+  "cuda": null,
+  "gpu": null,
+  "peft": "0.17.1",
+  "jiwer": "?"
+ },
+ "device": "cpu",
+ "dtype": "torch.float32",
+ "batch_size": 16,
+ "n_antiphase": 58,
+ "n_control": 16,
+ "only": "control",
+ "stereo_mode": "auto",
+ "decoding": "greedy, language=ar, task=transcribe, max_new_tokens=225"
+}

@@ -27,7 +27,12 @@ def main():
     ap.add_argument("--limit", type=int, default=None, help="tiny subset for smoke tests")
     ap.add_argument("--models", nargs="*", help="override model list (ids)")
     ap.add_argument("--zip", default=None, help="local SDN zip path, or 'remote' (else download)")
+    ap.add_argument("--stereo", default=None, choices=["auto", "mean"],
+                    help="stereo downmix: auto (default, fixes anti-phase clips) or mean (paper v1 behaviour)")
     args = ap.parse_args()
+    if args.stereo:
+        data.STEREO_MODE = args.stereo
+    print(f"[data] stereo downmix mode: {data.STEREO_MODE}", flush=True)
     cfg = json.load(open(args.config, encoding="utf-8"))
     out_dir = asr.ensure_dir(cfg["out_dir"])
     asr.set_seed(cfg["seed"])

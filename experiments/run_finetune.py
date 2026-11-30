@@ -94,7 +94,12 @@ def main():
     ap.add_argument("--max_steps", type=int, default=None)
     ap.add_argument("--eval_every", type=int, default=None)
     ap.add_argument("--zip", default=None)
+    ap.add_argument("--stereo", default=None, choices=["auto", "mean"],
+                    help="stereo downmix: auto (default, fixes anti-phase clips) or mean (paper v1 behaviour)")
     args = ap.parse_args()
+    if args.stereo:
+        data.STEREO_MODE = args.stereo
+    print(f"[data] stereo downmix mode: {data.STEREO_MODE}", flush=True)
     cfg = json.load(open(args.config, encoding="utf-8"))
     if args.max_steps:
         cfg["max_steps"] = args.max_steps

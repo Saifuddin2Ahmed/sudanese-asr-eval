@@ -1,0 +1,20 @@
+{
+ "system": "ft_small",
+ "ckpt": "C:/Users/ENG-SAIF/AppData/Local/Temp/claude/2af44f455b57de4f/91821930-34db-4249-b409-bf25d003bde7/scratchpad/ckpt/ft/outputs/best_model",
+ "env": {
+  "python": "3.12.10",
+  "torch": "2.11.0+cpu",
+  "transformers": "4.56.2",
+  "cuda": null,
+  "gpu": null,
+  "peft": "0.17.1",
+  "jiwer": "?"
+ },
+ "device": "cpu",
+ "dtype": "torch.float32",
+ "batch_size": 32,
+ "n_antiphase": 58,
+ "n_control": 0,
+ "stereo_mode": "auto",
+ "decoding": "greedy, language=ar, task=transcribe, max_new_tokens=225"
+}
